@@ -1,0 +1,31 @@
+# 4-2 GitHub Actions で毎晩回す（自動実行モード：prompt を渡すと @claude を待たずに動く）
+# 公式: https://code.claude.com/docs/en/github-actions （2026-09-21 確認）
+name: Nightly Agent
+on:
+  schedule:
+    - cron: "0 18 * * *"          # 毎日 18:00 UTC（日本時間 03:00）。既定ブランチでしか動かない
+  workflow_dispatch: {}            # 手動でも起動できるようにしておく
+concurrency:
+  group: nightly-agent             # 二重起動を防ぐ（前の回が終わるまで次を始めない）
+  cancel-in-progress: false
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20            # 暴走したジョブを止める
+    permissions:
+      contents: read
+      issues: read
+      id-token: write              # 公式の例どおり（GitHub App の認証に必要）
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - uses: anthropics/claude-code-action@v1
+        with:
+          # API キーなら anthropic_api_key、サブスクなら claude_code_oauth_token（claude setup-token で発行）
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: "/nightly-report"   # リポジトリの .claude/skills/nightly-report/ を呼ぶ
+          claude_args: |
+            --model claude-sonnet-5
+            --max-turns 8
+            --allowedTools "Read,Glob,Grep"
